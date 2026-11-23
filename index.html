@@ -1,0 +1,2063 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>El Hilo Rojo del Destino</title>
+
+  <!-- Tipografías elegantes: Cormorant Garamond (títulos/frases), Lora (lectura cómoda) y Plus Jakarta Sans (UI limpia) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,500;0,600;1,300;1,400;1,500&family=Lora:ital,wght@0,400;0,500;1,400&family=Plus+Jakarta+Sans:wght@300;400;500&display=swap"
+    rel="stylesheet"
+  />
+
+  <style>
+    /* =========================================================================
+       VARIABLES Y ESTILOS BASE
+       ========================================================================= */
+    :root {
+      --bg-top: #09050d;
+      --bg-bottom: #160b1c;
+      --thread-hex: #ff1e42;
+      --thread-rgb: 255, 30, 66;
+      --gold-soft: #e8c697;
+      --gold-rgb: 232, 198, 151;
+      --ivory: #fbf4ec;
+      --ivory-muted: rgba(251, 244, 236, 0.72);
+      --glass-bg: rgba(16, 8, 23, 0.78);
+      --glass-border: rgba(232, 198, 151, 0.2);
+      --font-serif: "Cormorant Garamond", Georgia, "Times New Roman", serif;
+      --font-reading: "Lora", Georgia, "Times New Roman", serif;
+      --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html,
+    body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: radial-gradient(circle at 50% 45%, #1c0d24 0%, var(--bg-bottom) 46%, var(--bg-top) 100%);
+      color: var(--ivory);
+      font-family: var(--font-sans);
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      /* Evita scroll, zoom por gesto o pull-to-refresh al manipular el hilo en móvil */
+      touch-action: none;
+      overscroll-behavior: none;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    /* =========================================================================
+       LIENZO PRINCIPAL (CANVAS A PANTALLA COMPLETA)
+       ========================================================================= */
+    #scene {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      touch-action: none;
+      cursor: default;
+      z-index: 1;
+    }
+
+    #scene.can-grab {
+      cursor: grab;
+    }
+
+    #scene.is-grabbing {
+      cursor: grabbing;
+    }
+
+    /* Viñeta atmosférica sutil sobre el canvas */
+    .vignette {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 2;
+      background:
+        radial-gradient(ellipse at center, transparent 42%, rgba(5, 2, 8, 0.62) 100%),
+        radial-gradient(circle at 50% 50%, rgba(var(--thread-rgb), 0.05) 0%, transparent 55%);
+    }
+
+    /* =========================================================================
+       CAPA DE TEXTOS NARRATIVOS (FASE 1 Y PROGRESO)
+       ========================================================================= */
+    .hud {
+      position: fixed;
+      inset: 0;
+      z-index: 5;
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      align-items: center;
+      padding: max(2.2rem, env(safe-area-inset-top) + 1.4rem) 1.5rem max(2.2rem, env(safe-area-inset-bottom) + 1.4rem);
+      transition: opacity 0.8s ease;
+    }
+
+    .hud.is-hidden {
+      opacity: 0;
+    }
+
+    /* Encabezado superior muy sutil */
+    .top-caption {
+      text-align: center;
+      max-width: min(44rem, 92vw);
+      min-height: 5.2rem;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-start;
+      gap: 0.6rem;
+    }
+
+    .eyebrow {
+      font-family: var(--font-sans);
+      font-size: 0.68rem;
+      font-weight: 400;
+      letter-spacing: 0.28em;
+      text-transform: uppercase;
+      color: rgba(var(--gold-rgb), 0.62);
+      opacity: 0;
+      transform: translateY(-6px);
+      animation: fadeDownIn 1.2s ease 0.2s forwards;
+    }
+
+    .narrative-phrase {
+      font-family: var(--font-serif);
+      font-style: italic;
+      font-weight: 400;
+      font-size: clamp(1.14rem, 2.7vw, 1.56rem);
+      line-height: 1.44;
+      letter-spacing: 0.015em;
+      color: var(--ivory);
+      text-shadow: 0 2px 24px rgba(var(--thread-rgb), 0.28);
+      opacity: 0;
+      transform: translateY(8px);
+      transition: opacity 0.75s cubic-bezier(0.22, 1, 0.36, 1), transform 0.75s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .narrative-phrase.is-visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    /* Pie inferior con guía inicial e indicador mínimo de progreso */
+    .bottom-guide {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0.9rem;
+      width: 100%;
+      max-width: 24rem;
+    }
+
+    .hint-text {
+      font-family: var(--font-sans);
+      font-size: 0.82rem;
+      font-weight: 300;
+      letter-spacing: 0.09em;
+      color: var(--ivory-muted);
+      text-align: center;
+      transition: opacity 0.6s ease, transform 0.6s ease;
+    }
+
+    .hint-text.is-dimmed {
+      opacity: 0.38;
+    }
+
+    .hint-text.is-hidden {
+      opacity: 0;
+      transform: translateY(6px);
+    }
+
+    /* Filamento minimalista de progreso */
+    .progress-wrap {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      width: min(14rem, 64vw);
+      opacity: 0.85;
+      transition: opacity 0.7s ease;
+    }
+
+    .progress-wrap.is-hidden {
+      opacity: 0;
+    }
+
+    .progress-dot {
+      width: 4px;
+      height: 4px;
+      border-radius: 50%;
+      background: rgba(var(--gold-rgb), 0.55);
+      box-shadow: 0 0 8px rgba(var(--gold-rgb), 0.4);
+      flex-shrink: 0;
+    }
+
+    .progress-track {
+      position: relative;
+      flex: 1;
+      height: 1.5px;
+      background: rgba(255, 255, 255, 0.11);
+      border-radius: 99px;
+      overflow: visible;
+    }
+
+    .progress-fill {
+      position: absolute;
+      left: 0;
+      top: 0;
+      height: 100%;
+      width: 0%;
+      border-radius: 99px;
+      background: linear-gradient(90deg, rgba(var(--thread-rgb), 0.65), var(--thread-hex), var(--gold-soft));
+      box-shadow: 0 0 12px rgba(var(--thread-rgb), 0.85);
+      transition: width 0.14s ease-out;
+    }
+
+    /* =========================================================================
+       FASE 2: INVITACIÓN INTERACTIVA SOBRE EL NUDO / PERGAMINO DESBLOQUEADO
+       ========================================================================= */
+    .knot-prompt {
+      position: fixed;
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, 5.2rem);
+      z-index: 8;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0.8rem;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.8s cubic-bezier(0.22, 1, 0.36, 1), transform 0.8s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .knot-prompt.is-visible {
+      opacity: 1;
+      transform: translate(-50%, 4.4rem);
+      pointer-events: auto;
+    }
+
+    .open-seal-btn {
+      appearance: none;
+      border: 1px solid rgba(var(--gold-rgb), 0.35);
+      background: rgba(20, 9, 28, 0.66);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      color: var(--ivory);
+      font-family: var(--font-sans);
+      font-size: 0.76rem;
+      font-weight: 400;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      white-space: nowrap;
+      padding: 0.76rem 1.55rem;
+      border-radius: 999px;
+      cursor: pointer;
+      box-shadow:
+        0 10px 30px rgba(0, 0, 0, 0.45),
+        0 0 24px rgba(var(--thread-rgb), 0.25),
+        inset 0 1px 0 rgba(255, 255, 255, 0.12);
+      transition: transform 0.3s ease, border-color 0.3s ease, box-shadow 0.3s ease, background 0.3s ease;
+      animation: gentlePulseBtn 2.8s ease-in-out infinite;
+    }
+
+    .open-seal-btn:hover,
+    .open-seal-btn:focus-visible {
+      outline: none;
+      transform: translateY(-2px) scale(1.03);
+      border-color: rgba(var(--thread-rgb), 0.75);
+      background: rgba(34, 12, 34, 0.82);
+      box-shadow:
+        0 14px 36px rgba(0, 0, 0, 0.5),
+        0 0 34px rgba(var(--thread-rgb), 0.48);
+    }
+
+    /* Zona táctil ampliada sobre el pergamino central en Fase 2 */
+    .seal-hitbox {
+      position: fixed;
+      left: 50%;
+      top: 50%;
+      width: 150px;
+      height: 150px;
+      transform: translate(-50%, -50%);
+      border-radius: 50%;
+      background: transparent;
+      border: none;
+      cursor: pointer;
+      z-index: 7;
+      display: none;
+    }
+
+    .seal-hitbox.is-active {
+      display: block;
+    }
+
+    /* =========================================================================
+       FASE 3: TARJETA DEDICATORIA (GLASSMORPHISM OSCURO)
+       ========================================================================= */
+    .letter-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 12;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: max(1.25rem, env(safe-area-inset-top)) 1.25rem max(1.25rem, env(safe-area-inset-bottom));
+      background: radial-gradient(circle at center, rgba(12, 5, 18, 0.36) 0%, rgba(7, 3, 11, 0.72) 100%);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.9s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .letter-overlay.is-open {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .letter-card {
+      position: relative;
+      width: min(42rem, 100%);
+      max-height: 78vh;
+      max-height: 78dvh;
+      overflow-y: auto;
+      scroll-behavior: smooth;
+      touch-action: pan-y;
+      background: var(--glass-bg);
+      backdrop-filter: blur(22px) saturate(135%);
+      -webkit-backdrop-filter: blur(22px) saturate(135%);
+      border: 1px solid var(--glass-border);
+      border-radius: 22px;
+      padding: clamp(2rem, 4.8vw, 3.2rem) clamp(1.5rem, 5vw, 3.3rem) clamp(1.85rem, 4vw, 2.6rem);
+      box-shadow:
+        0 30px 80px rgba(0, 0, 0, 0.72),
+        0 0 70px rgba(var(--thread-rgb), 0.14),
+        inset 0 1px 0 rgba(255, 255, 255, 0.11);
+      text-align: center;
+      scrollbar-width: thin;
+      scrollbar-color: rgba(var(--gold-rgb), 0.28) transparent;
+      transform: translateY(24px) scale(0.96);
+      opacity: 0;
+      transition:
+        transform 1s cubic-bezier(0.16, 1, 0.3, 1),
+        opacity 0.9s ease;
+    }
+
+    .letter-overlay.is-open .letter-card {
+      transform: translateY(0) scale(1);
+      opacity: 1;
+    }
+
+    /* Brillo decorativo superior dentro de la tarjeta */
+    .letter-card::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 55%;
+      height: 1px;
+      background: linear-gradient(90deg, transparent, rgba(var(--thread-rgb), 0.75), rgba(var(--gold-rgb), 0.8), rgba(var(--thread-rgb), 0.75), transparent);
+      opacity: 0.8;
+    }
+
+    /* Scrollbar minimalista y elegante para cartas largas */
+    .letter-card::-webkit-scrollbar {
+      width: 6px;
+    }
+
+    .letter-card::-webkit-scrollbar-track {
+      background: transparent;
+      margin: 14px 0;
+    }
+
+    .letter-card::-webkit-scrollbar-thumb {
+      background: rgba(var(--gold-rgb), 0.24);
+      border-radius: 99px;
+      border: 1px solid transparent;
+    }
+
+    .letter-card::-webkit-scrollbar-thumb:hover {
+      background: rgba(var(--gold-rgb), 0.42);
+    }
+
+    .letter-crest {
+      width: 40px;
+      height: 40px;
+      margin: 0 auto 0.85rem;
+      display: grid;
+      place-items: center;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 30%, rgba(var(--thread-rgb), 0.34), rgba(var(--thread-rgb), 0.08));
+      border: 1px solid rgba(var(--thread-rgb), 0.42);
+      box-shadow: 0 0 24px rgba(var(--thread-rgb), 0.32);
+      opacity: 0;
+      transform: scale(0.8);
+      transition: opacity 0.8s ease 0.25s, transform 0.8s cubic-bezier(0.22, 1, 0.36, 1) 0.25s;
+    }
+
+    .letter-overlay.is-open .letter-crest {
+      opacity: 1;
+      transform: scale(1);
+    }
+
+    .letter-title {
+      font-family: var(--font-serif);
+      font-weight: 400;
+      font-size: clamp(1.65rem, 4.2vw, 2.25rem);
+      line-height: 1.16;
+      letter-spacing: 0.015em;
+      color: var(--ivory);
+      margin-bottom: 0.85rem;
+      opacity: 0;
+      transform: translateY(10px);
+      transition: opacity 0.85s ease 0.4s, transform 0.85s ease 0.4s;
+    }
+
+    .letter-overlay.is-open .letter-title {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .letter-divider {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.75rem;
+      margin: 0 auto 1.15rem;
+      width: min(11rem, 55%);
+      opacity: 0;
+      transition: opacity 0.9s ease 0.55s;
+    }
+
+    .letter-overlay.is-open .letter-divider {
+      opacity: 1;
+    }
+
+    .letter-divider span:first-child,
+    .letter-divider span:last-child {
+      flex: 1;
+      height: 1px;
+      background: linear-gradient(90deg, transparent, rgba(var(--gold-rgb), 0.45), transparent);
+    }
+
+    .letter-divider .diamond {
+      width: 6px;
+      height: 6px;
+      transform: rotate(45deg);
+      background: var(--thread-hex);
+      box-shadow: 0 0 10px rgba(var(--thread-rgb), 0.85);
+    }
+
+    .letter-body {
+      font-family: var(--font-reading);
+      font-weight: 400;
+      font-size: clamp(0.98rem, 2vw, 1.09rem);
+      line-height: 1.8;
+      color: rgba(251, 244, 236, 0.91);
+      text-align: left;
+      margin-bottom: 2rem;
+      user-select: text;
+      -webkit-user-select: text;
+    }
+
+    .letter-body p {
+      margin-bottom: 1.25em;
+      white-space: pre-line;
+      opacity: 0;
+      transform: translateY(10px);
+      transition:
+        opacity 0.85s ease var(--p-delay, 0.55s),
+        transform 0.85s cubic-bezier(0.22, 1, 0.36, 1) var(--p-delay, 0.55s);
+    }
+
+    .letter-body p:first-child {
+      font-family: var(--font-serif);
+      font-style: italic;
+      font-size: clamp(1.3rem, 2.8vw, 1.52rem);
+      color: var(--gold-soft);
+      margin-bottom: 1rem;
+    }
+
+    .letter-body p:last-child {
+      margin-bottom: 0;
+    }
+
+    .letter-overlay.is-open .letter-body p {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .letter-signature {
+      font-family: var(--font-serif);
+      font-style: italic;
+      font-weight: 500;
+      font-size: clamp(1.18rem, 2.5vw, 1.38rem);
+      line-height: 1.55;
+      color: var(--gold-soft);
+      letter-spacing: 0.02em;
+      white-space: pre-line;
+      text-align: center;
+      padding-top: 1.35rem;
+      margin-top: 0.5rem;
+      margin-bottom: 1.9rem;
+      border-top: 1px solid rgba(var(--gold-rgb), 0.18);
+      text-shadow: 0 2px 18px rgba(var(--thread-rgb), 0.22);
+      opacity: 0;
+      transform: translateY(8px);
+      transition: opacity 0.9s ease 0.95s, transform 0.9s ease 0.95s;
+    }
+
+    .letter-overlay.is-open .letter-signature {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .letter-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 0.7rem;
+      opacity: 0;
+      transition: opacity 0.9s ease 1.08s;
+    }
+
+    .letter-overlay.is-open .letter-actions {
+      opacity: 1;
+    }
+
+    .btn-subtle {
+      appearance: none;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(255, 255, 255, 0.04);
+      color: rgba(251, 244, 236, 0.84);
+      font-family: var(--font-sans);
+      font-size: 0.74rem;
+      font-weight: 400;
+      letter-spacing: 0.13em;
+      text-transform: uppercase;
+      padding: 0.7rem 1.3rem;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: border-color 0.25s ease, background 0.25s ease, color 0.25s ease, transform 0.25s ease;
+    }
+
+    .btn-subtle:hover,
+    .btn-subtle:focus-visible {
+      outline: none;
+      border-color: rgba(var(--thread-rgb), 0.65);
+      background: rgba(var(--thread-rgb), 0.14);
+      color: var(--ivory);
+      transform: translateY(-1px);
+    }
+
+    .btn-ghost {
+      border-color: transparent;
+      background: transparent;
+      color: rgba(251, 244, 236, 0.5);
+    }
+
+    .btn-ghost:hover,
+    .btn-ghost:focus-visible {
+      border-color: rgba(var(--gold-rgb), 0.3);
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--gold-soft);
+    }
+
+    /* =========================================================================
+       CONTROLES DISCRETOS EN MODO JUEGO LIBRE (TRAS LEER LA CARTA)
+       ========================================================================= */
+    .freeplay-bar {
+      position: fixed;
+      bottom: max(1.6rem, env(safe-area-inset-bottom) + 1rem);
+      left: 50%;
+      transform: translateX(-50%) translateY(16px);
+      z-index: 9;
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.6s ease, transform 0.6s ease;
+    }
+
+    .freeplay-bar.is-visible {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+      pointer-events: auto;
+    }
+
+    /* =========================================================================
+       ANIMACIONES
+       ========================================================================= */
+    @keyframes fadeDownIn {
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    @keyframes gentlePulseBtn {
+      0%, 100% {
+        box-shadow:
+          0 10px 30px rgba(0, 0, 0, 0.45),
+          0 0 22px rgba(var(--thread-rgb), 0.25),
+          inset 0 1px 0 rgba(255, 255, 255, 0.12);
+      }
+      50% {
+        box-shadow:
+          0 10px 34px rgba(0, 0, 0, 0.48),
+          0 0 36px rgba(var(--thread-rgb), 0.5),
+          inset 0 1px 0 rgba(255, 255, 255, 0.18);
+      }
+    }
+
+    @media (max-width: 520px) {
+      .letter-card {
+        border-radius: 18px;
+      }
+      .knot-prompt.is-visible {
+        transform: translate(-50%, 3.9rem);
+      }
+    }
+  </style>
+</head>
+<body>
+  <!-- Lienzo interactivo para el hilo rojo, el pergamino sellado y las partículas -->
+  <canvas id="scene" aria-label="Hilo Rojo del Destino interactivo"></canvas>
+  <div class="vignette" aria-hidden="true"></div>
+
+  <!-- Capa narrativa (Fase 1) -->
+  <div class="hud" id="hud">
+    <div class="top-caption">
+      <div class="eyebrow">El Hilo Rojo del Destino</div>
+      <p class="narrative-phrase" id="narrativePhrase" aria-live="polite"></p>
+    </div>
+
+    <div class="bottom-guide">
+      <p class="hint-text" id="hintText"></p>
+      <div class="progress-wrap" id="progressWrap" aria-hidden="true">
+        <span class="progress-dot"></span>
+        <div class="progress-track">
+          <div class="progress-fill" id="progressFill"></div>
+        </div>
+        <span class="progress-dot"></span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Fase 2: Hitbox sobre el pergamino central y botón sutil para abrir la dedicatoria -->
+  <button class="seal-hitbox" id="sealHitbox" aria-label="Abrir pergamino sellado"></button>
+  <div class="knot-prompt" id="knotPrompt">
+    <button class="open-seal-btn" id="openSealBtn" type="button">Abrir pergamino</button>
+  </div>
+
+  <!-- Fase 3: Tarjeta translúcida (glassmorphism oscuro) con la dedicatoria -->
+  <div class="letter-overlay" id="letterOverlay" role="dialog" aria-modal="true" aria-labelledby="letterTitle">
+    <article class="letter-card" id="letterCard">
+      <div class="letter-crest" aria-hidden="true">
+        <!-- Pequeño emblema de lazo infinito en SVG -->
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+          <path
+            d="M12 12C9.8 8.4 6.2 7.5 4.2 9.4C2.4 11.1 2.6 14 4.6 15.2C6.8 16.5 9.8 15 12 12ZM12 12C14.2 8.4 17.8 7.5 19.8 9.4C21.6 11.1 21.4 14 19.4 15.2C17.2 16.5 14.2 15 12 12Z"
+            stroke="currentColor"
+            stroke-width="1.6"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            style="color: var(--thread-hex);"
+          />
+          <circle cx="12" cy="12" r="1.8" fill="var(--gold-soft)" />
+        </svg>
+      </div>
+      <h1 class="letter-title" id="letterTitle"></h1>
+      <div class="letter-divider" aria-hidden="true">
+        <span></span>
+        <span class="diamond"></span>
+        <span></span>
+      </div>
+      <div class="letter-body" id="letterBody"></div>
+      <p class="letter-signature" id="letterSignature"></p>
+      <div class="letter-actions">
+        <button class="btn-subtle" id="playAgainBtn" type="button">Jugar con el hilo</button>
+        <button class="btn-subtle btn-ghost" id="restartBtn" type="button">Reiniciar</button>
+      </div>
+    </article>
+  </div>
+
+  <!-- Barra discreta cuando el usuario elige volver a jugar libremente con el hilo -->
+  <div class="freeplay-bar" id="freeplayBar">
+    <button class="btn-subtle" id="reopenLetterBtn" type="button">Leer dedicatoria</button>
+    <button class="btn-subtle btn-ghost" id="freeplayResetBtn" type="button">Reiniciar</button>
+  </div>
+
+  <script>
+    /* =========================================================================
+       CONFIGURACIÓN PERSONALIZABLE
+       Edita estos valores para personalizar tu dedicatoria y el color del hilo.
+       ========================================================================= */
+    const CONFIG = {
+      colorHilo: "#ff1e42",
+      tituloInicial: "Hay algo que quiero que descubras...",
+      frasesDuranteInteraccion: [
+        "A veces la vida enreda nuestros caminos de formas que jamás imaginamos...",
+        "Y aunque el hilo se estire entre días difíciles, silencios y distancias, hay conexiones que siguen sintiéndose incluso cuando no podemos tocarlas...",
+        "Porque entre tantas vueltas que da la vida, hay un lugar al que mi corazón siempre reconoce el camino: tú..."
+      ],
+      cartaTitulo: "A ti, que llegaste sin saber cuánto cambiarías mi mundo...",
+      cartaMensaje: `Mi amor...
+
+Si alguien me hubiera dicho aquel día, cuando te vi entrar a nuestro salón de la universidad y comenzar a integrarte a nuestro grupo, que aquella niña tan tímida, tan tierna y tan bonita terminaría convirtiéndose en una de las personas más importantes de mi vida, probablemente habría sonreído sin imaginar siquiera la magnitud de lo que estaba por comenzar...
+
+Porque yo te vi y lo primero que pensé fue "Qué bonita es ella... me gusta... quiero que sea mi novia"
+
+Y qué curioso es el corazón, ¿no? A veces parece saber algo antes que nosotros... Yo todavía no conocía tu voz como la conozco ahora, ni tus sueños, ni tus pensamientos, ni la manera en que amas... No sabía de tus talentos, de tu honestidad, de tu forma de preocuparte por las personas, de tus ocurrencias ni de todas esas pequeñas cosas que hoy hacen que te ame tanto... Solo te había visto, y ya había algo en mí que quería acercarse a ti...
+
+Después vino aquel sueño que tuve contigo, que terminó siendo la excusa o quizás una pequeña casualidad de esas que parecen demasiado bonitas para comenzar a hablarte... Y desde entonces fui queriendo saber más de ti. Quería conocerte, descubrir quién eras cuando te sentías en confianza, cuando dejabas salir tu verdadero ser, cuando eras simplemente María...
+
+Y poco a poco, aquella niña bonita que me había llamado la atención comenzó a convertirse en alguien que me importaba de una manera que ya no sabía explicar...
+
+Me enamoré de tus ojos... De tu piel morenita, de tu cabello, de tu carita preciosa... Pero me enamoré mucho más de lo que fui descubriendo detrás de ellos. De tu forma de pensar, de la inteligencia que tienes, de tus capacidades, de todo lo que puedes crear, de tu manera de ver las cosas, de tu honestidad, de tu forma de querer y de esas partes de ti que quizás no siempre alcanzas a ver con la misma ternura con la que yo las veo...
+
+Y recuerdo aquella primera vez que salimos a bailar... Recuerdo aquel beso... No sé si alguna vez he logrado explicarte lo especial que fue para mí... Pero hay momentos que se quedan guardados en un lugarcito del corazón donde el tiempo no parece tocarlos... Y ese es uno de ellos...
+
+Creo que desde aquella noche algo dentro de mí entendió que lo que estaba sintiendo por ti era mucho más que ilusión... Que quería seguir viviendo momentos contigo... Que quería volver a besarte, volver a verte, volver a escucharte, volver a encontrarme con esos ojitos que tanto me gustan...
+
+Y mira dónde estamos ahora, amor...
+
+Ahora sé que eres muchísimo más que aquella primera impresión... Sé que tienes sueños, que tienes días en los que te sientes llena de energía y otros en los que el mundo puede sentirse demasiado pesado... Sé que hay cosas que te emocionan muchísimo, proyectos que despiertan tu creatividad, ideas que nacen de tu cabecita y tantas partes de ti que todavía quiero seguir descubriendo...
+
+Y quiero que sepas que no me enamoré de una idea de ti... Me enamoré de ti... De la persona real que existe detrás de todas las fotografías, de los mensajes bonitos y de los momentos especiales... De ti cuando ríes, cuando te emocionas, cuando hablas de aquello que te apasiona, cuando eres espontánea, cuando eres auténtica...
+
+Hay algo que siempre voy a agradecerte: haber despertado en mí a ese niño que creía que ya no tenía tantas razones para emocionarse por cosas pequeñas... Ese niño que ahora sonríe cuando recibe un mensaje tuyo, que se ilusiona con verte, que sueña con abrazarte, que puede sentirse inmensamente feliz con un ratito a tu lado...
+
+A veces pienso en él y me da una ternura enorme... Porque durante mucho tiempo no sabía cuánto me hacía falta volver a sentir tantas cosas... Y llegaste tú, sin proponértelo, siendo tú, y de alguna manera hiciste que volviera a sentir esa ilusión tan bonita de querer compartir, de querer construir, de querer vivir...
+
+No quiero que pienses que tienes que hacer algo extraordinario para merecer todo el amor que te tengo... No tienes que demostrarme constantemente nada, ni ser siempre la niña sonriente, ni tener todas las respuestas. Eres valiosa simplemente por ser tú... Y ojalá algún día puedas mirarte con un poquito de la admiración, el cariño y la ternura con los que yo te miro...
+
+Mi morena preciosa, si pudiera volver al primer día en que te vi, me gustaría acercarme a aquel muchacho y decirle que tenga paciencia... Que disfrute cada conversación, cada acercamiento, cada nerviosito, cada momento en el que no sabe qué decirte... Que no se apresure a vivir la historia, porque lo bonito también está en descubrirla poquito a poquito...
+
+Le diría que esa niña le va a regalar momentos que llevaba mucho tiempo esperando... Que van a bailar, que se van a besar, que van a reír por bobadas, que van a crear recuerdos que algún día le harán sonreír solo con pensarlos... Le diría que encontrará una mujer maravillosa, con un corazón que merece ser conocido, cuidado y amado...
+
+Y también le diría que no todo será siempre sencillo, porque amar de verdad también significa aprender, comprender, tener paciencia, escuchar, crecer y descubrir cómo dos personas pueden seguir conociéndose incluso después de creer que ya saben mucho una de la otra...
+
+Pero, sobre todo, le diría...
+
+"No olvides nunca lo bonita que fue la primera vez que la viste... Y cuando pasen los meses, cuando la conozcas mucho más, cuando hayas visto sus diferentes versiones y compartido tantas cosas con ella, vuelve a mirarla con esos mismos ojos... Recuerda que detrás de esa niña que tienes enfrente hay una persona a la que todavía le quedan muchísimas cosas por mostrarte... Sigue teniendo curiosidad por ella... Sigue enamorándote de ella"
+
+Porque eso es lo que quiero contigo, amor... Seguir descubriéndote... No quiero que nuestra historia se convierta simplemente en contar meses, sino en seguir encontrando motivos para querernos, para sorprendernos, para compartir y para sentir que todavía hay cosas preciosas que podemos vivir juntos...
+
+Quiero más bailes contigo aunque sean estando los dos solos en un lugar y tengas que pisar mis pies para seguirme, no importa... Más besos de esos que me dejan sonriendo como un tonto... Más abrazos en los que quisiera detener el tiempo... Más conversaciones sobre cualquier bobada... Más momentos viéndote hacer aquello que te apasiona... Más días en los que pueda mirarte y pensar, una vez más, lo hermosa que eres...
+
+Y cuando la vida nos enrede un poquito, cuando los días no sean como esperamos, cuando el hilo parezca tensarse, quiero recordar que tú no eres solamente una parte bonita de mi historia: eres alguien a quien amo, alguien a quien quiero conocer, alguien con quien deseo compartir todo lo bonito que todavía nos falta.
+
+No sé si el destino realmente existe como lo cuentan las leyendas... No sé si había un hilo invisible que nos estaba llevando el uno hacia el otro desde antes de conocernos...
+
+Pero sí sé que, de todas las personas que pude encontrar en esta vida, encontrarte a ti ha sido algo que agradezco profundamente...
+
+Y si aquel hilo rojo realmente existe, si de alguna manera estuvo presente cuando entraste a aquel salón, cuando tuve aquel sueño contigo, cuando empezamos a hablar, cuando te besé por primera vez...
+
+Entonces me gusta imaginar que, en algún lugar, el hilo sonrió...
+
+Porque finalmente nos habíamos encontrado...
+
+Y yo, mi María preciosa, volvería a elegir conocerte...
+
+Volvería a mirarte...
+
+Volvería a querer acercarme a ti...
+
+Volvería a enamorarme...
+
+Y si pudiera comenzar nuestra historia mil veces, en las mil buscaría la manera de llegar hasta ti...
+
+Te amo mi reina pechocha...
+
+Gracias por ser tú...
+
+Gracias por aquel primer día...
+
+Gracias por existir en mi historia...
+
+Y gracias por convertirte, sin que yo lo supiera desde el principio, en una de mis razones más bonitas para sonreír...
+
+Te amo...
+
+Muchísimo más de lo que aquel muchacho que te vio por primera vez habría podido imaginar...
+
+Y sé que en este momento las cosas están difíciles, pero solo no quiero que olvides toda esa historia que tenemos... todo ese amor que siento por vos... y que sepas que yo daría hasta mi vida por vos, amor... porque desde que llegaste a mi vida, le diste una razón por la cual seguir adelante... le diste color...`,
+      firma: `Siempre tuyo,
+el niño que te vio por primera vez y que, incluso hoy, sigue mirándote con los mismos ojos enamorados... ❤️
+
+Te amo mi gatita...`
+    };
+
+    /* =========================================================================
+       UTILIDADES DE COLOR Y MATEMÁTICA
+       ========================================================================= */
+    function hexToRgb(hex) {
+      const clean = String(hex || "#ff1e42").replace("#", "").trim();
+      const full = clean.length === 3
+        ? clean.split("").map((c) => c + c).join("")
+        : clean.padEnd(6, "0").slice(0, 6);
+      const num = parseInt(full, 16);
+      return {
+        r: (num >> 16) & 255,
+        g: (num >> 8) & 255,
+        b: num & 255
+      };
+    }
+
+    function lerp(a, b, t) {
+      return a + (b - a) * t;
+    }
+
+    function clamp(v, min, max) {
+      return Math.max(min, Math.min(max, v));
+    }
+
+    function mixRgb(c1, c2, t) {
+      return {
+        r: Math.round(lerp(c1.r, c2.r, t)),
+        g: Math.round(lerp(c1.g, c2.g, t)),
+        b: Math.round(lerp(c1.b, c2.b, t))
+      };
+    }
+
+    function roundedRectPath(context, x, y, w, h, r) {
+      if (typeof context.roundRect === "function") {
+        context.roundRect(x, y, w, h, r);
+        return;
+      }
+      const rad = Math.min(r, w * 0.5, h * 0.5);
+      context.moveTo(x + rad, y);
+      context.arcTo(x + w, y, x + w, y + h, rad);
+      context.arcTo(x + w, y + h, x, y + h, rad);
+      context.arcTo(x, y + h, x, y, rad);
+      context.arcTo(x, y, x + w, y, rad);
+      context.closePath();
+    }
+
+    // Inyecta el color personalizado del hilo en las variables CSS
+    const THREAD_RGB = hexToRgb(CONFIG.colorHilo);
+    const GOLD_RGB = { r: 238, g: 198, b: 145 };
+    const HOT_RGB = mixRgb(THREAD_RGB, { r: 255, g: 155, b: 140 }, 0.42);
+
+    document.documentElement.style.setProperty("--thread-hex", CONFIG.colorHilo);
+    document.documentElement.style.setProperty(
+      "--thread-rgb",
+      `${THREAD_RGB.r}, ${THREAD_RGB.g}, ${THREAD_RGB.b}`
+    );
+
+    /* =========================================================================
+       REFERENCIAS DEL DOM E INICIALIZACIÓN DE CONTENIDO
+       ========================================================================= */
+    const canvas = document.getElementById("scene");
+    const ctx = canvas.getContext("2d", { alpha: true });
+
+    const hudEl = document.getElementById("hud");
+    const narrativePhraseEl = document.getElementById("narrativePhrase");
+    const hintTextEl = document.getElementById("hintText");
+    const progressWrapEl = document.getElementById("progressWrap");
+    const progressFillEl = document.getElementById("progressFill");
+
+    const sealHitboxEl = document.getElementById("sealHitbox");
+    const knotPromptEl = document.getElementById("knotPrompt");
+    const openSealBtn = document.getElementById("openSealBtn");
+
+    const letterOverlayEl = document.getElementById("letterOverlay");
+    const letterCardEl = document.getElementById("letterCard");
+    const letterTitleEl = document.getElementById("letterTitle");
+    const letterBodyEl = document.getElementById("letterBody");
+    const letterSignatureEl = document.getElementById("letterSignature");
+    const playAgainBtn = document.getElementById("playAgainBtn");
+    const restartBtn = document.getElementById("restartBtn");
+
+    const freeplayBarEl = document.getElementById("freeplayBar");
+    const reopenLetterBtn = document.getElementById("reopenLetterBtn");
+    const freeplayResetBtn = document.getElementById("freeplayResetBtn");
+
+    // Micro-indicación inferior + título inicial flotante en la parte superior
+    hintTextEl.textContent = "Toca y estira el hilo";
+    narrativePhraseEl.textContent = CONFIG.tituloInicial;
+    requestAnimationFrame(() => narrativePhraseEl.classList.add("is-visible"));
+
+    // Renderiza la carta dividiendo cada párrafo (\n\n) en su propio bloque <p>
+    letterTitleEl.textContent = CONFIG.cartaTitulo;
+    letterBodyEl.textContent = "";
+    const letterParagraphs = String(CONFIG.cartaMensaje || "").split(/\n\s*\n/);
+    letterParagraphs.forEach((paragraph, idx) => {
+      const p = document.createElement("p");
+      p.textContent = paragraph;
+      // Retraso escalonado suave para los primeros párrafos visibles al abrir
+      const delay = Math.min(0.55 + idx * 0.08, 1.35);
+      p.style.setProperty("--p-delay", `${delay.toFixed(2)}s`);
+      letterBodyEl.appendChild(p);
+    });
+    letterSignatureEl.textContent = CONFIG.firma;
+
+    /* =========================================================================
+       ESTADO GLOBAL DE LA ESCENA Y FASES NARRATIVAS
+       Fases:
+         1 = Exploración interactiva del hilo (0% -> 100%)
+         2 = Convergencia en el nudo/lazo rojo central (pergamino desbloqueado)
+         3 = Carta desplegada (glassmorphism oscuro)
+         4 = Modo juego libre tras haber leído la dedicatoria
+       ========================================================================= */
+    const state = {
+      width: window.innerWidth,
+      height: window.innerHeight,
+      dpr: Math.min(window.devicePixelRatio || 1, 2),
+      phase: 1,
+      progress: 0, // 0 a 1
+      currentPhraseIndex: -1,
+      phase2Elapsed: 0,
+      knotTargets: [],
+      scrollVisualScale: 1,
+      scrollAngle: 0,
+      scrollOpacity: 1,
+      globalTension: 0,
+      time: 0,
+      // Control manual del puntero (mouse / touch / pen)
+      pointer: {
+        active: false,
+        id: null,
+        x: 0,
+        y: 0,
+        prevX: 0,
+        prevY: 0,
+        grabIndex: -1,
+        hoverIndex: -1,
+        isTouch: false
+      },
+      // Anillo sutil de guía si el usuario toca lejos del hilo
+      tapGuide: {
+        alpha: 0
+      }
+    };
+
+    /* =========================================================================
+       FÍSICA DEL HILO ROJO (INTEGRACIÓN VERLET + RESTRICCIONES ELÁSTICAS)
+       - 57 nodos (el nodo central sostiene el pergamino sellado)
+       - Anclado permanentemente en los extremos (nunca se suelta ni se rompe)
+       - Sin piloto automático: en reposo descansa por gravedad natural y solo
+         se mueve al interactuar manualmente con el puntero/dedo.
+       ========================================================================= */
+    const NODE_COUNT = 57;
+    const CENTER_INDEX = Math.floor(NODE_COUNT / 2);
+    const CONSTRAINT_ITERATIONS = 18;
+    const GRAVITY = 0.24;
+    const BASE_DAMPING = 0.968;
+    const MAX_STEP_SPEED = 42;
+
+    const anchors = {
+      left: { x: 0, y: 0 },
+      right: { x: 0, y: 0 }
+    };
+
+    const rope = {
+      nodes: [],
+      restSegLen: 10,
+      restTotalLen: 500
+    };
+
+    function computeAnchors(w, h) {
+      const marginX = w < 640 ? Math.max(26, w * 0.075) : Math.max(58, w * 0.095);
+      const anchorY = h * 0.5;
+      anchors.left.x = marginX;
+      anchors.left.y = anchorY;
+      anchors.right.x = w - marginX;
+      anchors.right.y = anchorY;
+    }
+
+    function initRope(preserveRelative = false) {
+      const oldW = state.width || window.innerWidth;
+      const oldH = state.height || window.innerHeight;
+      computeAnchors(state.width, state.height);
+
+      const span = anchors.right.x - anchors.left.x;
+      // Un 14% de holgura permite que el hilo cuelgue naturalmente y forme bucles orgánicos
+      rope.restTotalLen = span * 1.14;
+      rope.restSegLen = rope.restTotalLen / (NODE_COUNT - 1);
+
+      if (preserveRelative && rope.nodes.length === NODE_COUNT) {
+        const scaleX = state.width / oldW;
+        const scaleY = state.height / oldH;
+        for (let i = 0; i < NODE_COUNT; i++) {
+          const n = rope.nodes[i];
+          n.x *= scaleX;
+          n.y *= scaleY;
+          n.oldX *= scaleX;
+          n.oldY *= scaleY;
+        }
+        rope.nodes[0].x = rope.nodes[0].oldX = anchors.left.x;
+        rope.nodes[0].y = rope.nodes[0].oldY = anchors.left.y;
+        rope.nodes[NODE_COUNT - 1].x = rope.nodes[NODE_COUNT - 1].oldX = anchors.right.x;
+        rope.nodes[NODE_COUNT - 1].y = rope.nodes[NODE_COUNT - 1].oldY = anchors.right.y;
+      } else {
+        rope.nodes = [];
+        const sag = Math.min(state.height * 0.09, 64);
+        for (let i = 0; i < NODE_COUNT; i++) {
+          const t = i / (NODE_COUNT - 1);
+          const x = lerp(anchors.left.x, anchors.right.x, t);
+          // Curva catenaria inicial en reposo
+          const y = anchors.left.y + Math.sin(t * Math.PI) * sag;
+          rope.nodes.push({
+            x,
+            y,
+            oldX: x,
+            oldY: y,
+            tension: 0
+          });
+        }
+      }
+
+      computeKnotTargets();
+    }
+
+    /* =========================================================================
+       GEOMETRÍA DEL NUDO / LAZO ROJO CENTRAL (FASE 2)
+       Calcula una trayectoria continua en forma de lazo infinito elegante que
+       entra desde el anclaje izquierdo, rodea el centro en dos alas simétricas
+       y sale suavemente hacia el anclaje derecho.
+       ========================================================================= */
+    function computeKnotTargets() {
+      const cx = state.width * 0.5;
+      const cy = state.height * 0.5;
+      const bowScale = clamp(Math.min(state.width, state.height) * 0.16, 56, 122);
+
+      const targets = new Array(NODE_COUNT);
+      const leadStart = 12; // Nodos 0..12: entrada desde anclaje izquierdo
+      const leadEnd = NODE_COUNT - 1 - 12; // Nodos 44..56: salida hacia anclaje derecho
+      const bowCount = leadEnd - leadStart;
+
+      // Curva cúbica Bézier para la entrada suave al centro
+      function cubicBezier(p0, p1, p2, p3, t) {
+        const mt = 1 - t;
+        const mt2 = mt * mt;
+        const t2 = t * t;
+        return {
+          x: mt2 * mt * p0.x + 3 * mt2 * t * p1.x + 3 * mt * t2 * p2.x + t2 * t * p3.x,
+          y: mt2 * mt * p0.y + 3 * mt2 * t * p1.y + 3 * mt * t2 * p2.y + t2 * t * p3.y
+        };
+      }
+
+      const leftP0 = anchors.left;
+      const leftP1 = { x: lerp(anchors.left.x, cx, 0.38), y: cy + bowScale * 0.34 };
+      const leftP2 = { x: cx - bowScale * 0.62, y: cy + bowScale * 0.42 };
+      const leftP3 = { x: cx, y: cy };
+
+      const rightP0 = { x: cx, y: cy };
+      const rightP1 = { x: cx + bowScale * 0.62, y: cy - bowScale * 0.42 };
+      const rightP2 = { x: lerp(cx, anchors.right.x, 0.62), y: cy + bowScale * 0.34 };
+      const rightP3 = anchors.right;
+
+      for (let i = 0; i < NODE_COUNT; i++) {
+        if (i <= leadStart) {
+          const u = i / leadStart;
+          targets[i] = cubicBezier(leftP0, leftP1, leftP2, leftP3, u);
+        } else if (i >= leadEnd) {
+          const u = (i - leadEnd) / (NODE_COUNT - 1 - leadEnd);
+          targets[i] = cubicBezier(rightP0, rightP1, rightP2, rightP3, u);
+        } else {
+          // Lazo lemniscata continuo: entra hacia la derecha-arriba, hace ala derecha,
+          // cruza el centro, hace ala izquierda y sale hacia la derecha.
+          const u = (i - leadStart) / bowCount;
+          const s = u * Math.PI * 2;
+          const x = cx + Math.sin(s) * bowScale * 1.18;
+          const y = cy - Math.sin(2 * s) * bowScale * 0.56;
+          targets[i] = { x, y };
+        }
+      }
+
+      state.knotTargets = targets;
+    }
+
+    /* =========================================================================
+       SISTEMA DE PARTÍCULAS (POLVO DE ESTRELLAS AMBIENTAL + CHISPAS DEL HILO)
+       ========================================================================= */
+    const dustParticles = [];
+    const sparks = [];
+
+    function initDust() {
+      dustParticles.length = 0;
+      const count = clamp(Math.floor((state.width * state.height) / 22000), 28, 70);
+      for (let i = 0; i < count; i++) {
+        const isWarmGold = Math.random() > 0.46;
+        dustParticles.push({
+          x: Math.random() * state.width,
+          y: Math.random() * state.height,
+          vx: (Math.random() - 0.5) * 0.14,
+          vy: -(0.06 + Math.random() * 0.16),
+          radius: 0.7 + Math.random() * 1.6,
+          baseAlpha: 0.14 + Math.random() * 0.32,
+          phase: Math.random() * Math.PI * 2,
+          speed: 0.6 + Math.random() * 1.2,
+          color: isWarmGold ? GOLD_RGB : THREAD_RGB
+        });
+      }
+    }
+
+    function spawnSpark(x, y, vx = 0, vy = 0, isGold = Math.random() > 0.45, sizeScale = 1) {
+      if (sparks.length > 160) return;
+      const angle = Math.random() * Math.PI * 2;
+      const speed = 0.4 + Math.random() * 2.1;
+      sparks.push({
+        x,
+        y,
+        vx: vx * 0.22 + Math.cos(angle) * speed,
+        vy: vy * 0.22 + Math.sin(angle) * speed - 0.35,
+        life: 1,
+        decay: 0.014 + Math.random() * 0.02,
+        radius: (1.1 + Math.random() * 1.9) * sizeScale,
+        color: isGold ? GOLD_RGB : HOT_RGB
+      });
+    }
+
+    function spawnBurst(x, y, count = 28) {
+      for (let i = 0; i < count; i++) {
+        const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.3;
+        const speed = 1.4 + Math.random() * 3.8;
+        spawnSpark(
+          x,
+          y,
+          Math.cos(angle) * speed * 3.2,
+          Math.sin(angle) * speed * 3.2,
+          i % 2 === 0,
+          1.25
+        );
+      }
+    }
+
+    /* =========================================================================
+       GESTIÓN DE TAMAÑO Y PANTALLAS RETINA (devicePixelRatio)
+       ========================================================================= */
+    function handleResize() {
+      const prevW = state.width;
+      const prevH = state.height;
+      state.width = window.innerWidth;
+      state.height = window.innerHeight;
+      state.dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+      canvas.width = Math.floor(state.width * state.dpr);
+      canvas.height = Math.floor(state.height * state.dpr);
+      canvas.style.width = `${state.width}px`;
+      canvas.style.height = `${state.height}px`;
+      ctx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
+
+      if (rope.nodes.length === 0) {
+        initRope(false);
+        initDust();
+      } else if (prevW !== state.width || prevH !== state.height) {
+        // Ajusta proporcionalmente los nodos sin perder el estado actual
+        const oldW = prevW || state.width;
+        const oldH = prevH || state.height;
+        computeAnchors(state.width, state.height);
+        const span = anchors.right.x - anchors.left.x;
+        rope.restTotalLen = span * 1.14;
+        rope.restSegLen = rope.restTotalLen / (NODE_COUNT - 1);
+
+        const sx = state.width / oldW;
+        const sy = state.height / oldH;
+        for (let i = 0; i < NODE_COUNT; i++) {
+          rope.nodes[i].x *= sx;
+          rope.nodes[i].y *= sy;
+          rope.nodes[i].oldX *= sx;
+          rope.nodes[i].oldY *= sy;
+        }
+        rope.nodes[0].x = rope.nodes[0].oldX = anchors.left.x;
+        rope.nodes[0].y = rope.nodes[0].oldY = anchors.left.y;
+        rope.nodes[NODE_COUNT - 1].x = rope.nodes[NODE_COUNT - 1].oldX = anchors.right.x;
+        rope.nodes[NODE_COUNT - 1].y = rope.nodes[NODE_COUNT - 1].oldY = anchors.right.y;
+
+        computeKnotTargets();
+        initDust();
+      }
+    }
+
+    window.addEventListener("resize", handleResize);
+    window.addEventListener("orientationchange", () => setTimeout(handleResize, 120));
+
+    /* =========================================================================
+       CONTROL MANUAL UNIFICADO (POINTER EVENTS: RATÓN Y TÁCTIL)
+       ========================================================================= */
+    function findNearestNode(x, y, maxRadius) {
+      let bestIdx = -1;
+      let bestDistSq = maxRadius * maxRadius;
+
+      // Excluimos los 2 anclajes fijos en los extremos para que nunca se suelten
+      for (let i = 1; i < NODE_COUNT - 1; i++) {
+        const dx = rope.nodes[i].x - x;
+        const dy = rope.nodes[i].y - y;
+        const dSq = dx * dx + dy * dy;
+        if (dSq < bestDistSq) {
+          bestDistSq = dSq;
+          bestIdx = i;
+        }
+      }
+      return bestIdx;
+    }
+
+    function onPointerDown(e) {
+      // Solo manipulable manualmente en Fase 1 (Exploración) o Fase 4 (Juego libre)
+      if (state.phase !== 1 && state.phase !== 4) return;
+      if (state.pointer.active) return;
+
+      const isTouch = e.pointerType === "touch" || e.pointerType === "pen";
+      const grabRadius = isTouch ? 92 : 68;
+      const idx = findNearestNode(e.clientX, e.clientY, grabRadius);
+
+      if (idx === -1) {
+        // Si toca lejos del hilo, mostramos un pulso sutil sobre la cuerda como pista
+        state.tapGuide.alpha = 0.9;
+        return;
+      }
+
+      state.pointer.active = true;
+      state.pointer.id = e.pointerId;
+      state.pointer.x = e.clientX;
+      state.pointer.y = e.clientY;
+      state.pointer.prevX = e.clientX;
+      state.pointer.prevY = e.clientY;
+      state.pointer.grabIndex = idx;
+      state.pointer.isTouch = isTouch;
+
+      canvas.classList.remove("can-grab");
+      canvas.classList.add("is-grabbing");
+
+      try {
+        canvas.setPointerCapture(e.pointerId);
+      } catch (_) {}
+
+      // Pequeño destello táctil al enganchar el hilo
+      spawnSpark(rope.nodes[idx].x, rope.nodes[idx].y, 0, 0, true, 1.15);
+      spawnSpark(rope.nodes[idx].x, rope.nodes[idx].y, 0, 0, false, 0.95);
+    }
+
+    function onPointerMove(e) {
+      if (state.phase !== 1 && state.phase !== 4) {
+        canvas.classList.remove("can-grab", "is-grabbing");
+        state.pointer.hoverIndex = -1;
+        return;
+      }
+
+      if (state.pointer.active && e.pointerId === state.pointer.id) {
+        const dx = e.clientX - state.pointer.x;
+        const dy = e.clientY - state.pointer.y;
+        const moved = Math.hypot(dx, dy);
+
+        state.pointer.prevX = state.pointer.x;
+        state.pointer.prevY = state.pointer.y;
+        state.pointer.x = e.clientX;
+        state.pointer.y = e.clientY;
+
+        // Acumula progreso solo con movimiento real del usuario en Fase 1
+        if (state.phase === 1 && moved > 0.5) {
+          const diag = Math.hypot(state.width, state.height);
+          // Combinamos desplazamiento del gesto + tensión real del hilo
+          const tensionBoost = 1 + state.globalTension * 1.9;
+          const gain = (moved / (diag * 2.55)) * tensionBoost;
+          advanceProgress(gain);
+
+          // Genera chispas sutiles a lo largo del hilo al arrastrar o tensar
+          if (Math.random() < clamp(0.14 + state.globalTension * 0.55, 0.14, 0.72)) {
+            const sparkIdx = Math.random() < 0.55
+              ? clamp(state.pointer.grabIndex + Math.floor((Math.random() - 0.5) * 14), 1, NODE_COUNT - 2)
+              : 1 + Math.floor(Math.random() * (NODE_COUNT - 2));
+            const sn = rope.nodes[sparkIdx];
+            spawnSpark(sn.x, sn.y, dx * 0.35, dy * 0.35, Math.random() > 0.42, 0.9 + state.globalTension * 0.55);
+          }
+        } else if (state.phase === 4 && moved > 1.5 && Math.random() < 0.25 + state.globalTension * 0.4) {
+          const sn = rope.nodes[state.pointer.grabIndex];
+          if (sn) spawnSpark(sn.x, sn.y, dx * 0.25, dy * 0.25, Math.random() > 0.5, 0.9);
+        }
+        return;
+      }
+
+      // Retroalimentación visual de hover en escritorio
+      if (e.pointerType === "mouse") {
+        const idx = findNearestNode(e.clientX, e.clientY, 54);
+        state.pointer.hoverIndex = idx;
+        canvas.classList.toggle("can-grab", idx !== -1);
+      }
+    }
+
+    function releasePointer(e) {
+      if (!state.pointer.active) return;
+      if (e && e.pointerId !== undefined && e.pointerId !== state.pointer.id) return;
+
+      try {
+        if (state.pointer.id !== null) {
+          canvas.releasePointerCapture(state.pointer.id);
+        }
+      } catch (_) {}
+
+      state.pointer.active = false;
+      state.pointer.id = null;
+      state.pointer.grabIndex = -1;
+      canvas.classList.remove("is-grabbing");
+    }
+
+    canvas.addEventListener("pointerdown", onPointerDown);
+    window.addEventListener("pointermove", onPointerMove);
+    window.addEventListener("pointerup", releasePointer);
+    window.addEventListener("pointercancel", releasePointer);
+
+    /* =========================================================================
+       PROGRESIÓN NARRATIVA (FASE 1 -> FASE 2 -> FASE 3)
+       ========================================================================= */
+    let phraseSwapTimeout = null;
+
+    function updateNarrativePhrase(index) {
+      if (index === state.currentPhraseIndex) return;
+      state.currentPhraseIndex = index;
+
+      clearTimeout(phraseSwapTimeout);
+      narrativePhraseEl.classList.remove("is-visible");
+
+      const phrases = CONFIG.frasesDuranteInteraccion || [];
+      const text = phrases[index];
+      if (!text) return;
+
+      phraseSwapTimeout = setTimeout(() => {
+        narrativePhraseEl.textContent = text;
+        narrativePhraseEl.classList.add("is-visible");
+      }, 260);
+    }
+
+    function advanceProgress(amount) {
+      if (state.phase !== 1) return;
+
+      state.progress = clamp(state.progress + amount, 0, 1);
+      progressFillEl.style.width = `${(state.progress * 100).toFixed(1)}%`;
+
+      // Atenúa la instrucción inicial en cuanto el usuario comienza a explorar
+      if (state.progress > 0.04) {
+        hintTextEl.classList.add("is-dimmed");
+      }
+
+      // Muestra progresivamente las 3 frases al alcanzar 30%, 60% y 90%
+      const phrases = CONFIG.frasesDuranteInteraccion || [];
+      if (phrases.length > 0) {
+        let targetIdx = -1;
+        if (state.progress >= 0.90) {
+          targetIdx = Math.min(2, phrases.length - 1);
+        } else if (state.progress >= 0.60) {
+          targetIdx = Math.min(1, phrases.length - 1);
+        } else if (state.progress >= 0.30) {
+          targetIdx = 0;
+        }
+        if (targetIdx !== -1) {
+          updateNarrativePhrase(targetIdx);
+        }
+      }
+
+      // Al llegar al 100%, pasamos a la Fase 2 (El Nudo / Pergamino)
+      if (state.progress >= 1) {
+        enterPhase2();
+      }
+    }
+
+    function enterPhase2() {
+      state.phase = 2;
+      state.phase2Elapsed = 0;
+      releasePointer();
+      canvas.classList.remove("can-grab", "is-grabbing");
+      state.pointer.hoverIndex = -1;
+
+      hintTextEl.classList.add("is-hidden");
+      progressWrapEl.classList.add("is-hidden");
+
+      // Destello celebratorio en el centro del hilo al desbloquear el lazo
+      const mid = rope.nodes[CENTER_INDEX];
+      spawnBurst(mid.x, mid.y, 26);
+
+      // Si había una última frase, la mantenemos visible con suavidad
+      const lastIdx = (CONFIG.frasesDuranteInteraccion || []).length - 1;
+      if (lastIdx >= 0) updateNarrativePhrase(lastIdx);
+
+      // Tras converger el lazo rojo hacia el centro, habilitamos el botón del pergamino
+      setTimeout(() => {
+        if (state.phase !== 2) return;
+        sealHitboxEl.classList.add("is-active");
+        knotPromptEl.classList.add("is-visible");
+        spawnBurst(state.width * 0.5, state.height * 0.5, 22);
+      }, 1150);
+    }
+
+    function enterPhase3() {
+      if (state.phase !== 2 && state.phase !== 4) return;
+      state.phase = 3;
+
+      sealHitboxEl.classList.remove("is-active");
+      knotPromptEl.classList.remove("is-visible");
+      freeplayBarEl.classList.remove("is-visible");
+      hudEl.classList.add("is-hidden");
+
+      // Estallido luminoso al romper el sello de lacre
+      spawnBurst(state.width * 0.5, state.height * 0.5, 36);
+
+      if (letterCardEl) letterCardEl.scrollTop = 0;
+      letterOverlayEl.classList.add("is-open");
+    }
+
+    function enterFreeplay() {
+      state.phase = 4;
+      letterOverlayEl.classList.remove("is-open");
+      hudEl.classList.add("is-hidden");
+      freeplayBarEl.classList.add("is-visible");
+      // Damos un leve impulso suave a los nodos del lazo al desatarse para un rebote sedoso
+      for (let i = 1; i < NODE_COUNT - 1; i++) {
+        rope.nodes[i].oldY -= (Math.random() - 0.5) * 1.4;
+      }
+    }
+
+    function restartExperience() {
+      state.phase = 1;
+      state.progress = 0;
+      state.currentPhraseIndex = -1;
+      state.phase2Elapsed = 0;
+      state.scrollVisualScale = 1;
+      state.scrollOpacity = 1;
+      releasePointer();
+
+      clearTimeout(phraseSwapTimeout);
+      narrativePhraseEl.textContent = CONFIG.tituloInicial;
+      narrativePhraseEl.classList.add("is-visible");
+      hintTextEl.classList.remove("is-dimmed", "is-hidden");
+      progressWrapEl.classList.remove("is-hidden");
+      progressFillEl.style.width = "0%";
+
+      hudEl.classList.remove("is-hidden");
+      sealHitboxEl.classList.remove("is-active");
+      knotPromptEl.classList.remove("is-visible");
+      letterOverlayEl.classList.remove("is-open");
+      freeplayBarEl.classList.remove("is-visible");
+
+      initRope(false);
+    }
+
+    openSealBtn.addEventListener("click", enterPhase3);
+    sealHitboxEl.addEventListener("click", enterPhase3);
+    playAgainBtn.addEventListener("click", enterFreeplay);
+    restartBtn.addEventListener("click", restartExperience);
+    reopenLetterBtn.addEventListener("click", enterPhase3);
+    freeplayResetBtn.addEventListener("click", restartExperience);
+
+    /* =========================================================================
+       SIMULACIÓN FÍSICA A PASO FIJO (60 HZ)
+       Garantiza comportamiento idéntico en pantallas de 60Hz, 120Hz y 144Hz.
+       ========================================================================= */
+    function stepPhysics() {
+      const nodes = rope.nodes;
+      const isKnotPhase = state.phase === 2 || state.phase === 3;
+
+      if (isKnotPhase) {
+        // Fase 2 y 3: El hilo converge suavemente hacia el lazo rojo central
+        state.phase2Elapsed += 1 / 60;
+        const pullStrength = state.phase === 2 ? 0.095 : 0.06;
+
+        for (let i = 1; i < NODE_COUNT - 1; i++) {
+          const n = nodes[i];
+          const target = state.knotTargets[i];
+          if (!target) continue;
+
+          // Pequeña respiración imperceptible cuando ya está atado detrás de la carta
+          const breathe = state.phase === 3
+            ? Math.sin(state.time * 1.4 + i * 0.18) * 1.2
+            : 0;
+
+          const vx = (n.x - n.oldX) * 0.86;
+          const vy = (n.y - n.oldY) * 0.86;
+
+          n.oldX = n.x;
+          n.oldY = n.y;
+
+          n.x += vx + (target.x - n.x) * pullStrength;
+          n.y += vy + (target.y + breathe - n.y) * pullStrength;
+          n.tension = lerp(n.tension, 0.25, 0.08);
+        }
+
+        // Anclajes siempre fijos
+        nodes[0].x = nodes[0].oldX = anchors.left.x;
+        nodes[0].y = nodes[0].oldY = anchors.left.y;
+        nodes[NODE_COUNT - 1].x = nodes[NODE_COUNT - 1].oldX = anchors.right.x;
+        nodes[NODE_COUNT - 1].y = nodes[NODE_COUNT - 1].oldY = anchors.right.y;
+
+        state.globalTension = lerp(state.globalTension, 0.22, 0.06);
+        state.scrollVisualScale = lerp(state.scrollVisualScale, state.phase === 2 ? 1.48 : 0.85, 0.065);
+        state.scrollOpacity = lerp(state.scrollOpacity, state.phase === 3 ? 0 : 1, 0.08);
+        state.scrollAngle = lerp(state.scrollAngle, 0, 0.1);
+        return;
+      }
+
+      // Fase 1 y Fase 4: Física Verlet pura con control manual 100% directo
+      state.scrollVisualScale = lerp(state.scrollVisualScale, state.phase === 4 ? 0.01 : 1 + state.progress * 0.12, 0.08);
+      state.scrollOpacity = lerp(state.scrollOpacity, state.phase === 4 ? 0 : 1, 0.08);
+
+      const grabIdx = state.pointer.active ? state.pointer.grabIndex : -1;
+
+      // 1. Integración de Verlet (inercia + gravedad suave + amortiguación sedosa)
+      for (let i = 1; i < NODE_COUNT - 1; i++) {
+        const n = nodes[i];
+        if (i === grabIdx) continue;
+
+        let vx = (n.x - n.oldX) * BASE_DAMPING;
+        let vy = (n.y - n.oldY) * BASE_DAMPING;
+
+        // Límite suave de velocidad para rebote elástico sedoso al soltar
+        const speed = Math.hypot(vx, vy);
+        if (speed > MAX_STEP_SPEED) {
+          const factor = MAX_STEP_SPEED / speed;
+          vx *= factor;
+          vy *= factor;
+        }
+
+        n.oldX = n.x;
+        n.oldY = n.y;
+
+        // El pergamino central pesa apenas un poco más que un nodo libre
+        const extraWeight = i === CENTER_INDEX && state.phase === 1 ? 0.12 : 0;
+        n.x += vx;
+        n.y += vy + GRAVITY + extraWeight;
+
+        // Mantiene suavemente los nodos dentro de márgenes amplios de la pantalla
+        const pad = 14;
+        if (n.x < pad) n.x = pad;
+        if (n.x > state.width - pad) n.x = state.width - pad;
+        if (n.y < pad) n.y = pad;
+        if (n.y > state.height - pad) n.y = state.height - pad;
+      }
+
+      // 2. Enganche directo del nodo atrapado al puntero/dedo del usuario
+      if (grabIdx !== -1) {
+        const gn = nodes[grabIdx];
+        gn.oldX = gn.x;
+        gn.oldY = gn.y;
+        // Seguimiento instantáneo y sedoso en tiempo real a las coordenadas (x, y)
+        gn.x = lerp(gn.x, state.pointer.x, 0.78);
+        gn.y = lerp(gn.y, state.pointer.y, 0.78);
+      }
+
+      // 3. Resolución bidireccional de restricciones elásticas (nunca se rompe)
+      const restLen = rope.restSegLen;
+
+      for (let iter = 0; iter < CONSTRAINT_ITERATIONS; iter++) {
+        const forward = iter % 2 === 0;
+        const start = forward ? 0 : NODE_COUNT - 2;
+        const end = forward ? NODE_COUNT - 1 : -1;
+        const step = forward ? 1 : -1;
+
+        for (let i = start; i !== end; i += step) {
+          const p1 = nodes[i];
+          const p2 = nodes[i + 1];
+
+          const dx = p2.x - p1.x;
+          const dy = p2.y - p1.y;
+          const dist = Math.hypot(dx, dy);
+          if (dist < 0.0001) continue;
+
+          // Comportamiento de hilo de seda:
+          // - Si se estira (dist > restLen): fuerte elasticidad que se tensa sin romperse.
+          // - Si se comprime (dist < restLen): resistencia muy baja para formar bucles orgánicos.
+          let correction = 0;
+          if (dist > restLen) {
+            correction = ((dist - restLen) / dist) * 0.88;
+          } else if (dist < restLen * 0.58) {
+            correction = ((dist - restLen * 0.58) / dist) * 0.16;
+          } else {
+            continue;
+          }
+
+          const p1Pinned = i === 0 || i === grabIdx;
+          const p2Pinned = i + 1 === NODE_COUNT - 1 || i + 1 === grabIdx;
+
+          if (p1Pinned && p2Pinned) continue;
+
+          const ox = dx * correction;
+          const oy = dy * correction;
+
+          if (p1Pinned) {
+            p2.x -= ox;
+            p2.y -= oy;
+          } else if (p2Pinned) {
+            p1.x += ox;
+            p1.y += oy;
+          } else {
+            p1.x += ox * 0.5;
+            p1.y += oy * 0.5;
+            p2.x -= ox * 0.5;
+            p2.y -= oy * 0.5;
+          }
+        }
+
+        // Suavizado ligero de curvatura (evita ángulos quebrados al hacer bucles circulares)
+        if (iter === CONSTRAINT_ITERATIONS - 1) {
+          for (let i = 1; i < NODE_COUNT - 1; i++) {
+            if (i === grabIdx) continue;
+            const prev = nodes[i - 1];
+            const curr = nodes[i];
+            const next = nodes[i + 1];
+            const midX = (prev.x + next.x) * 0.5;
+            const midY = (prev.y + next.y) * 0.5;
+            curr.x = lerp(curr.x, midX, 0.055);
+            curr.y = lerp(curr.y, midY, 0.055);
+          }
+        }
+
+        // Reafirma anclajes eternos
+        nodes[0].x = anchors.left.x;
+        nodes[0].y = anchors.left.y;
+        nodes[NODE_COUNT - 1].x = anchors.right.x;
+        nodes[NODE_COUNT - 1].y = anchors.right.y;
+      }
+
+      // 4. Cálculo de tensión por segmento (para brillo, grosor y vibración)
+      let totalStretch = 0;
+      for (let i = 0; i < NODE_COUNT; i++) {
+        let localStretch = 0;
+        let count = 0;
+        if (i > 0) {
+          const d = Math.hypot(nodes[i].x - nodes[i - 1].x, nodes[i].y - nodes[i - 1].y);
+          localStretch += Math.max(0, (d - restLen) / restLen);
+          count++;
+        }
+        if (i < NODE_COUNT - 1) {
+          const d = Math.hypot(nodes[i + 1].x - nodes[i].x, nodes[i + 1].y - nodes[i].y);
+          localStretch += Math.max(0, (d - restLen) / restLen);
+          count++;
+        }
+        const rawTension = clamp((localStretch / count) * 1.45, 0, 1);
+        nodes[i].tension = lerp(nodes[i].tension, rawTension, 0.25);
+        totalStretch += nodes[i].tension;
+      }
+
+      state.globalTension = lerp(state.globalTension, clamp((totalStretch / NODE_COUNT) * 1.6, 0, 1), 0.18);
+
+      // Ángulo natural del pergamino siguiendo la tangente local del hilo
+      const nPrev = nodes[CENTER_INDEX - 2];
+      const nNext = nodes[CENTER_INDEX + 2];
+      const targetAngle = clamp(Math.atan2(nNext.y - nPrev.y, nNext.x - nPrev.x), -0.95, 0.95);
+      state.scrollAngle = lerp(state.scrollAngle, targetAngle, 0.14);
+    }
+
+    function stepParticles() {
+      // Polvo de estrellas ambiental
+      for (let i = 0; i < dustParticles.length; i++) {
+        const p = dustParticles[i];
+        p.x += p.vx;
+        p.y += p.vy;
+        p.phase += 0.016 * p.speed;
+
+        if (p.y < -10) {
+          p.y = state.height + 10;
+          p.x = Math.random() * state.width;
+        }
+        if (p.x < -10) p.x = state.width + 10;
+        if (p.x > state.width + 10) p.x = -10;
+      }
+
+      // Chispas de interacción
+      for (let i = sparks.length - 1; i >= 0; i--) {
+        const s = sparks[i];
+        s.x += s.vx;
+        s.y += s.vy;
+        s.vx *= 0.95;
+        s.vy *= 0.95;
+        s.vy -= 0.012; // Flotan muy levemente hacia arriba
+        s.life -= s.decay;
+        if (s.life <= 0) {
+          sparks.splice(i, 1);
+        }
+      }
+
+      if (state.tapGuide.alpha > 0.005) {
+        state.tapGuide.alpha *= 0.92;
+      } else {
+        state.tapGuide.alpha = 0;
+      }
+    }
+
+    /* =========================================================================
+       RENDERIZADO EN CANVAS (60 FPS)
+       ========================================================================= */
+    function drawBackgroundDust() {
+      for (let i = 0; i < dustParticles.length; i++) {
+        const p = dustParticles[i];
+        const twinkle = 0.55 + 0.45 * Math.sin(p.phase);
+        const alpha = p.baseAlpha * twinkle;
+
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(${p.color.r}, ${p.color.g}, ${p.color.b}, ${alpha.toFixed(3)})`;
+        ctx.fill();
+
+        // Halo muy tenue para las luciérnagas más grandes
+        if (p.radius > 1.55) {
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.radius * 3.1, 0, Math.PI * 2);
+          ctx.fillStyle = `rgba(${p.color.r}, ${p.color.g}, ${p.color.b}, ${(alpha * 0.16).toFixed(3)})`;
+          ctx.fill();
+        }
+      }
+    }
+
+    function drawAnchor(pos, pulseOffset) {
+      const pulse = 0.5 + 0.5 * Math.sin(state.time * 1.9 + pulseOffset);
+      const glowR = 20 + pulse * 8 + state.globalTension * 14;
+
+      const grad = ctx.createRadialGradient(pos.x, pos.y, 1, pos.x, pos.y, glowR);
+      grad.addColorStop(0, `rgba(${GOLD_RGB.r}, ${GOLD_RGB.g}, ${GOLD_RGB.b}, 0.9)`);
+      grad.addColorStop(0.28, `rgba(${THREAD_RGB.r}, ${THREAD_RGB.g}, ${THREAD_RGB.b}, ${0.52 + state.globalTension * 0.3})`);
+      grad.addColorStop(1, `rgba(${THREAD_RGB.r}, ${THREAD_RGB.g}, ${THREAD_RGB.b}, 0)`);
+
+      ctx.beginPath();
+      ctx.arc(pos.x, pos.y, glowR, 0, Math.PI * 2);
+      ctx.fillStyle = grad;
+      ctx.fill();
+
+      // Núcleo luminoso del punto de anclaje
+      ctx.beginPath();
+      ctx.arc(pos.x, pos.y, 3.2 + pulse * 0.6, 0, Math.PI * 2);
+      ctx.fillStyle = "#fff5ea";
+      ctx.fill();
+    }
+
+    function drawSealedScroll(x, y, angle, scale, opacity) {
+      if (opacity <= 0.01 || scale <= 0.02) return;
+
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(angle);
+      ctx.scale(scale, scale);
+      ctx.globalAlpha = opacity;
+
+      // Aura cálida que crece conforme avanza el progreso hacia el 100%
+      const auraStrength = state.phase === 2 ? 0.52 : 0.14 + state.progress * 0.32;
+      const auraRadius = state.phase === 2 ? 68 : 42 + state.progress * 16;
+      const aura = ctx.createRadialGradient(0, 0, 4, 0, 0, auraRadius);
+      aura.addColorStop(0, `rgba(${GOLD_RGB.r}, ${GOLD_RGB.g}, ${GOLD_RGB.b}, ${auraStrength * 0.65})`);
+      aura.addColorStop(0.45, `rgba(${THREAD_RGB.r}, ${THREAD_RGB.g}, ${THREAD_RGB.b}, ${auraStrength * 0.45})`);
+      aura.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.beginPath();
+      ctx.arc(0, 0, auraRadius, 0, Math.PI * 2);
+      ctx.fillStyle = aura;
+      ctx.fill();
+
+      // Sombra proyectada del pergamino
+      ctx.save();
+      ctx.shadowColor = "rgba(0, 0, 0, 0.6)";
+      ctx.shadowBlur = 18;
+      ctx.shadowOffsetY = 8;
+
+      // Cuerpo del pergamino enrollado
+      const w = 62;
+      const h = 24;
+      const r = 6;
+      const scrollGrad = ctx.createLinearGradient(0, -h * 0.5, 0, h * 0.5);
+      scrollGrad.addColorStop(0, "#f5e7cf");
+      scrollGrad.addColorStop(0.32, "#e5cca7");
+      scrollGrad.addColorStop(0.75, "#c5a277");
+      scrollGrad.addColorStop(1, "#9a7750");
+
+      ctx.beginPath();
+      roundedRectPath(ctx, -w * 0.5, -h * 0.5, w, h, r);
+      ctx.fillStyle = scrollGrad;
+      ctx.fill();
+      ctx.restore();
+
+      // Bordes enrollados en ambos extremos (izquierdo y derecho)
+      const capGrad = ctx.createLinearGradient(0, -h * 0.56, 0, h * 0.56);
+      capGrad.addColorStop(0, "#ecd7b8");
+      capGrad.addColorStop(0.5, "#ba9567");
+      capGrad.addColorStop(1, "#7c5b39");
+
+      ctx.fillStyle = capGrad;
+      ctx.beginPath();
+      roundedRectPath(ctx, -w * 0.5 - 4, -h * 0.55, 8, h * 1.1, 4);
+      ctx.fill();
+      ctx.beginPath();
+      roundedRectPath(ctx, w * 0.5 - 4, -h * 0.55, 8, h * 1.1, 4);
+      ctx.fill();
+
+      // Líneas sutiles del papel enrollado
+      ctx.strokeStyle = "rgba(88, 56, 30, 0.25)";
+      ctx.lineWidth = 0.8;
+      ctx.beginPath();
+      ctx.moveTo(-w * 0.42, -h * 0.22);
+      ctx.lineTo(w * 0.42, -h * 0.22);
+      ctx.moveTo(-w * 0.42, h * 0.24);
+      ctx.lineTo(w * 0.42, h * 0.24);
+      ctx.stroke();
+
+      // Cinta roja brillante atada alrededor del pergamino
+      const ribbonGrad = ctx.createLinearGradient(0, -h * 0.58, 0, h * 0.58);
+      ribbonGrad.addColorStop(0, `rgb(${HOT_RGB.r}, ${HOT_RGB.g}, ${HOT_RGB.b})`);
+      ribbonGrad.addColorStop(0.5, CONFIG.colorHilo);
+      ribbonGrad.addColorStop(1, `rgb(${Math.floor(THREAD_RGB.r * 0.65)}, ${Math.floor(THREAD_RGB.g * 0.4)}, ${Math.floor(THREAD_RGB.b * 0.5)})`);
+
+      ctx.save();
+      ctx.shadowColor = `rgba(${THREAD_RGB.r}, ${THREAD_RGB.g}, ${THREAD_RGB.b}, 0.7)`;
+      ctx.shadowBlur = 10;
+      ctx.fillStyle = ribbonGrad;
+      ctx.beginPath();
+      roundedRectPath(ctx, -5, -h * 0.56, 10, h * 1.12, 2.5);
+      ctx.fill();
+
+      // Pequeño lazo rojo brillante sobre el centro del pergamino
+      ctx.strokeStyle = CONFIG.colorHilo;
+      ctx.lineWidth = 2.4;
+      ctx.lineCap = "round";
+
+      // Ala izquierda del lazo
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.bezierCurveTo(-11, -13, -18, -3, -11, 4);
+      ctx.bezierCurveTo(-7, 7, -2, 3, 0, 0);
+      ctx.stroke();
+
+      // Ala derecha del lazo
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.bezierCurveTo(11, -13, 18, -3, 11, 4);
+      ctx.bezierCurveTo(7, 7, 2, 3, 0, 0);
+      ctx.stroke();
+
+      // Colitas delicadas del lazo
+      ctx.lineWidth = 1.9;
+      ctx.beginPath();
+      ctx.moveTo(0, 1);
+      ctx.quadraticCurveTo(-5, 10, -9, 15);
+      ctx.moveTo(0, 1);
+      ctx.quadraticCurveTo(5, 10, 9, 15);
+      ctx.stroke();
+      ctx.restore();
+
+      // Sello central de lacre carmesí con brillo especular
+      ctx.beginPath();
+      ctx.arc(0, 0, 5.4, 0, Math.PI * 2);
+      ctx.fillStyle = CONFIG.colorHilo;
+      ctx.shadowColor = `rgba(${THREAD_RGB.r}, ${THREAD_RGB.g}, ${THREAD_RGB.b}, 0.9)`;
+      ctx.shadowBlur = 12;
+      ctx.fill();
+      ctx.shadowBlur = 0;
+
+      ctx.beginPath();
+      ctx.arc(-1.5, -1.6, 1.5, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(255, 238, 224, 0.78)";
+      ctx.fill();
+
+      ctx.restore();
+    }
+
+    function drawRedThread() {
+      const nodes = rope.nodes;
+      if (nodes.length < 3) return;
+
+      // Calcula posiciones renderizadas (añadiendo micro-vibración perpendicular bajo alta tensión)
+      const pts = new Array(NODE_COUNT);
+      const grabIdx = state.pointer.active ? state.pointer.grabIndex : -1;
+
+      for (let i = 0; i < NODE_COUNT; i++) {
+        const n = nodes[i];
+        let x = n.x;
+        let y = n.y;
+
+        if (
+          state.phase !== 2 &&
+          state.phase !== 3 &&
+          i > 0 &&
+          i < NODE_COUNT - 1 &&
+          i !== grabIdx &&
+          n.tension > 0.14
+        ) {
+          const prev = nodes[i - 1];
+          const next = nodes[i + 1];
+          const tx = next.x - prev.x;
+          const ty = next.y - prev.y;
+          const len = Math.hypot(tx, ty) || 1;
+          const nx = -ty / len;
+          const ny = tx / len;
+          // Vibración sutil tipo cuerda tensada
+          const amp = (n.tension - 0.14) * 3.1;
+          const vib = Math.sin(state.time * 52 + i * 1.85) * amp;
+          x += nx * vib;
+          y += ny * vib;
+        }
+
+        pts[i] = { x, y, tension: n.tension };
+      }
+
+      // 1. Pase de resplandor difuso general (curva Bézier continua)
+      ctx.save();
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      ctx.beginPath();
+      ctx.moveTo(pts[0].x, pts[0].y);
+      for (let i = 1; i < NODE_COUNT - 1; i++) {
+        const mx = (pts[i].x + pts[i + 1].x) * 0.5;
+        const my = (pts[i].y + pts[i + 1].y) * 0.5;
+        ctx.quadraticCurveTo(pts[i].x, pts[i].y, mx, my);
+      }
+      ctx.lineTo(pts[NODE_COUNT - 1].x, pts[NODE_COUNT - 1].y);
+
+      const glowIntensity = 0.24 + state.globalTension * 0.34 + state.tapGuide.alpha * 0.28;
+      ctx.strokeStyle = `rgba(${THREAD_RGB.r}, ${THREAD_RGB.g}, ${THREAD_RGB.b}, ${glowIntensity.toFixed(3)})`;
+      ctx.lineWidth = 10 + state.globalTension * 6;
+      ctx.shadowColor = CONFIG.colorHilo;
+      ctx.shadowBlur = 20 + state.globalTension * 24;
+      ctx.stroke();
+      ctx.restore();
+
+      // 2. Pase principal por segmento con grosor y luminosidad variables según tensión
+      ctx.save();
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+
+      for (let i = 1; i < NODE_COUNT - 1; i++) {
+        const pPrev = pts[i - 1];
+        const pCurr = pts[i];
+        const pNext = pts[i + 1];
+
+        const startX = i === 1 ? pPrev.x : (pPrev.x + pCurr.x) * 0.5;
+        const startY = i === 1 ? pPrev.y : (pPrev.y + pCurr.y) * 0.5;
+        const endX = i === NODE_COUNT - 2 ? pNext.x : (pCurr.x + pNext.x) * 0.5;
+        const endY = i === NODE_COUNT - 2 ? pNext.y : (pCurr.y + pNext.y) * 0.5;
+
+        const t = pCurr.tension;
+        // Al tensarse, el hilo se vuelve ligeramente más fino y su rojo se intensifica
+        const width = lerp(3.4, 2.05, t);
+        const col = mixRgb(THREAD_RGB, HOT_RGB, t * 0.85);
+
+        ctx.beginPath();
+        ctx.moveTo(startX, startY);
+        ctx.quadraticCurveTo(pCurr.x, pCurr.y, endX, endY);
+        ctx.strokeStyle = `rgb(${col.r}, ${col.g}, ${col.b})`;
+        ctx.lineWidth = width;
+        ctx.shadowColor = `rgba(${col.r}, ${col.g}, ${col.b}, ${0.55 + t * 0.45})`;
+        ctx.shadowBlur = 9 + t * 18;
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // 3. Alma interior sedosa (destello fino central que da sensación de seda viva)
+      ctx.save();
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      ctx.beginPath();
+      ctx.moveTo(pts[0].x, pts[0].y);
+      for (let i = 1; i < NODE_COUNT - 1; i++) {
+        const mx = (pts[i].x + pts[i + 1].x) * 0.5;
+        const my = (pts[i].y + pts[i + 1].y) * 0.5;
+        ctx.quadraticCurveTo(pts[i].x, pts[i].y, mx, my);
+      }
+      ctx.lineTo(pts[NODE_COUNT - 1].x, pts[NODE_COUNT - 1].y);
+      ctx.strokeStyle = `rgba(255, 224, 228, ${(0.28 + state.globalTension * 0.36).toFixed(3)})`;
+      ctx.lineWidth = 0.85;
+      ctx.stroke();
+      ctx.restore();
+
+      // 4. Halo táctil sutil en el nodo enganchado o señalado con el cursor
+      const activeIdx = state.pointer.active ? state.pointer.grabIndex : state.pointer.hoverIndex;
+      if (activeIdx > 0 && activeIdx < NODE_COUNT - 1 && (state.phase === 1 || state.phase === 4)) {
+        const targetNode = pts[activeIdx];
+        const r = state.pointer.active ? 22 + state.globalTension * 10 : 14;
+        const g = ctx.createRadialGradient(targetNode.x, targetNode.y, 1, targetNode.x, targetNode.y, r);
+        g.addColorStop(0, `rgba(255, 236, 230, ${state.pointer.active ? 0.55 : 0.3})`);
+        g.addColorStop(0.45, `rgba(${THREAD_RGB.r}, ${THREAD_RGB.g}, ${THREAD_RGB.b}, ${state.pointer.active ? 0.36 : 0.16})`);
+        g.addColorStop(1, "rgba(0,0,0,0)");
+        ctx.beginPath();
+        ctx.arc(targetNode.x, targetNode.y, r, 0, Math.PI * 2);
+        ctx.fillStyle = g;
+        ctx.fill();
+      }
+    }
+
+    function drawSparks() {
+      for (let i = 0; i < sparks.length; i++) {
+        const s = sparks[i];
+        const a = clamp(s.life, 0, 1);
+
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, s.radius * (0.4 + 0.6 * a), 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(${s.color.r}, ${s.color.g}, ${s.color.b}, ${a.toFixed(3)})`;
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, s.radius * 2.6, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(${s.color.r}, ${s.color.g}, ${s.color.b}, ${(a * 0.22).toFixed(3)})`;
+        ctx.fill();
+      }
+    }
+
+    function render() {
+      ctx.clearRect(0, 0, state.width, state.height);
+
+      // 1. Polvo de estrellas ambiental
+      drawBackgroundDust();
+
+      // 2. Puntos luminosos de anclaje en los extremos
+      drawAnchor(anchors.left, 0);
+      drawAnchor(anchors.right, Math.PI);
+
+      // 3. El Hilo Rojo con física en tiempo real
+      drawRedThread();
+
+      // 4. Pergamino enrollado con lazo rojo atravesado por el hilo
+      const midNode = rope.nodes[CENTER_INDEX];
+      const scrollX = state.phase === 2 || state.phase === 3
+        ? lerp(midNode.x, state.width * 0.5, 0.35)
+        : midNode.x;
+      const scrollY = state.phase === 2 || state.phase === 3
+        ? lerp(midNode.y, state.height * 0.5, 0.35)
+        : midNode.y;
+
+      drawSealedScroll(scrollX, scrollY, state.scrollAngle, state.scrollVisualScale, state.scrollOpacity);
+
+      // 5. Chispas de luz generadas por la interacción
+      drawSparks();
+    }
+
+    /* =========================================================================
+       BUCLE PRINCIPAL (60 FPS CON ACUMULADOR DE PASO FIJO)
+       ========================================================================= */
+    let lastTime = performance.now();
+    let accumulator = 0;
+    const FIXED_DT = 1 / 60;
+
+    function animate(now) {
+      const dt = Math.min((now - lastTime) / 1000, 0.05);
+      lastTime = now;
+      state.time += dt;
+      accumulator += dt;
+
+      while (accumulator >= FIXED_DT) {
+        stepPhysics();
+        stepParticles();
+        accumulator -= FIXED_DT;
+      }
+
+      render();
+      requestAnimationFrame(animate);
+    }
+
+    // Inicialización
+    handleResize();
+    requestAnimationFrame(animate);
+  </script>
+</body>
+</html>
